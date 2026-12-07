@@ -73,6 +73,14 @@ def is_url(text):
         return True
     return False
 
+def parse_queue(text):
+    seen = []
+    for part in re.split(r"[;\n]", text):
+        item = part.strip()
+        if item and item not in seen:
+            seen.append(item)
+    return seen
+
 def resolve_spotify(url):
     # No DRM bypass. Get public title via oEmbed, then search YouTube.
     oembed = "https://open.spotify.com/oembed?url=" + urllib.parse.quote(url)
@@ -363,6 +371,69 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
         return 1
     return 0
 
+def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=False, thumbnail=False):
+    failures = []
+
+    for number, item in enumerate(urls, start=1):
+        if cancel_event and cancel_event.is_set():
+            return 1
+
+        _skip.clear()
+
+        _note(hook, {
+            "status": "playlist_item",
+            "title": item,
+            "number": number,
+            "total": len(urls),
+            }, f"\nItem {number}/{len(urls)}: {item}")
+
+        if not is_url(item):
+            entries = search_entries(item, 5)
+            if not entries:
+                failures.append(item)
+                _note(hook, {
+                    "status": "playlist_item_failed",
+                    "title": item,},
+                    f"Failed: {item}")
+                continue
+
+            video_url = entries[0].get("url")
+            if video_url and re.match(r"^[A-Za-z0-9_-]{11}$", video_url):
+                video_url = f"https://www.youtube.com/watch?v={video_url}"
+            result = download(video_url, mode, hook, cancel_event, subs, chapters, thumbnail)
+
+        else:
+            p1 = get_playlist_entries(item)
+            if p1:
+                result = download_selection(item, mode, hook, list(range(len(p1))), p1, cancel_event, subs, chapters, thumbnail)
+            else:
+                result = download(item, mode, hook, cancel_event, subs, chapters, thumbnail)
+
+        if cancel_event and cancel_event.is_set():
+            return 1
+        _skip.clear()
+
+        if result == 2:
+            _note(hook, {
+                "status": "playlist_item_skipped",
+                "title": item,},
+                f"Skipped: {item}")
+            continue
+
+        if result != 0:
+            failures.append(item)
+            _note(hook, {
+                "status": "playlist_item_failed",
+                "title": item,},
+                f"Failed: {item}")
+
+    if failures:
+        _note(hook, {"status": "playlist_done", "failed": len(failures)},
+            f"\nQueue done with {len(failures)} failures.")
+        return 1
+    return 0
+
+    
 def _parse_pick(pick, count):
     indices = []
     for item in pick.split(","):
@@ -399,8 +470,12 @@ def main():
     else:
         mode = "video"
 
+    if ";" in args.url or "\n" in args.url:
+        return download_queue(parse_queue(args.url), mode, None, None, args.subs, args.chapters, args.thumbnail)
+
     if not is_url(args.url):
         entries = search_entries(args.url)
+
         if not entries:
             print("No results found.")
             return 1
@@ -422,6 +497,7 @@ def main():
             indices = _parse_pick(args.pick, len(entries))
         return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail)
     return download(args.url, mode, None, None, args.subs, args.chapters, args.thumbnail)
-
+ 
 if __name__ == "__main__":
     main()    
+

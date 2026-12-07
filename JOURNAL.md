@@ -86,3 +86,9 @@ Then i took some time debugging an error and at the end, turnes out i just forgo
 Then i added a clear log and copy log buttons.
 
 Then this took a while but i added a feature to also search for videos instead of only being able to put links. 
+
+Then i added a close option and escape key to exit any selection screen
+
+## Day 7
+
+Now, first i added this feature where you can download multiple entries by seperating them with a `;`. this was really hard and took a long time becuase i hade to almost entirely rewrite the do download function and also a lot of changes in the actual flow.

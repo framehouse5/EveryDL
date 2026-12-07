@@ -3,7 +3,7 @@ from textual import events
 from textual.app import ComposeResult, App
 from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label, Checkbox
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url
+from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url, parse_queue, download_queue
 from textual.screen import ModalScreen
 
 class PlaylistModal(ModalScreen):
@@ -238,7 +238,7 @@ class EveryDL(App):
         yield Static("[bold white]Every[/][bold purple]DL[/]", id="hero")
 
         yield Horizontal(
-            Input(placeholder="Paste a URL or type to search...", id="url"),
+            Input(placeholder="Paste URLs or type to search... (Separate using ;)", id="url"),
             Button("Paste", id="paste"),
             id="row"
         )
@@ -421,69 +421,61 @@ class EveryDL(App):
         self._last_error = ""
 
         try:
-            searching = not is_url(url)
-            if searching:
-                self.query_one("#log", Log).write_line(f"Searching for: {url}")
-                entries = await asyncio.to_thread(search_entries, url, 5)
-            else:
-                entries = await asyncio.to_thread(get_playlist_entries, url)
+            urls = parse_queue(url)
 
-            if self._cancel_download.is_set():
-                self.query_one("#log", Log).write_line("Download stopped.")
-                self.reset_interface(False)
-                return
-            
-            if not entries:
-                if searching:
-                    self.query_one("#log", Log).write_line("No results found.")
-                    self.reset_interface(False)
-                    return
-                
-                self.query_one("#log", Log).write_line(
-                    "Not a playlist or empty playlist. "
-                    "Starting single download..."
-                )
-
-                result = await asyncio.to_thread(
-                    download,
-                    url,
-                    mode,
-                    progress_hook,
-                    self._cancel_download,
-                    subs,
-                    chapters,
-                    thumbnail,
-                )
-
-            else:
-                title = f"Found {len(entries)} result(s)" if searching else None
-                indices = await self.push_screen_wait(
-                    PlaylistModal(entries, title)                )
-
-                if indices == "invalid":
-                    self.query_one("#log", Log).write_line("No valid video numbers selected")
-                    self.reset_interface(False)
-                    return
-
-                if not indices:
-                    self.reset_interface(False)
-                    return
-
+            if len(urls) > 1:
+                self.query_one("#log", Log).write_line(f"Queue: {len(urls)} items")
                 self._is_playlist = True
-                self.query_one("#skip", Button).disabled = len(indices) <= 1
+                self.query_one("#skip", Button).disabled = False
 
-                result = await asyncio.to_thread(
-                    download_selection,
-                    url,
-                    mode,
-                    progress_hook,
-                    indices,
-                    entries,
-                    self._cancel_download,
-                    subs,
-                    chapters,
-                    thumbnail,
-                )
+                result = await asyncio.to_thread(download_queue, urls, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail)
+
+            else:
+                searching = not is_url(url)
+
+                if searching:
+                    self.query_one("#log", Log).write_line(f"Searching for: {url}")
+                    entries = await asyncio.to_thread(search_entries, url, 5)
+                else:
+                    entries = await asyncio.to_thread(get_playlist_entries, url)
+
+                if self._cancel_download.is_set():
+                    self.query_one("#log", Log).write_line("Download stopped.")
+                    self.reset_interface(False)
+                    return
+
+                if not entries:
+                    if searching:
+                        self.query_one("#log", Log).write_line("No results found.")
+                        self.reset_interface(False)
+                        return
+
+                    self.query_one("#log", Log).write_line(
+                        "Not a playlist."
+                        "Starting single download..."
+                    )
+
+                    result = await asyncio.to_thread(download, url, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail)
+
+                else:
+                    title = f"Found {len(entries)} result(s)" if searching else None
+                    indices = await self.push_screen_wait(
+                        PlaylistModal(entries, title)
+                    )
+
+                    if indices == "invalid":
+                        self.query_one("#log", Log).write_line("No valid video numbers selected")
+                        self.reset_interface(False)
+                        return
+
+                    if not indices:
+                        self.reset_interface(False)
+                        return
+
+                    self._is_playlist = True
+                    self.query_one("#skip", Button).disabled = len(indices) <= 1
+
+                    result = await asyncio.to_thread(download_selection, url, mode, progress_hook, indices, entries, self._cancel_download, subs, chapters, thumbnail)
 
             if self._cancel_download.is_set():
                 self.query_one("#log", Log).write_line("Download stopped.")
@@ -504,7 +496,7 @@ class EveryDL(App):
                 if hint:
                     self.query_one("#log", Log).write_line(hint)
                 self.reset_interface(False)
-
+        
         except Exception as error:
             self.query_one("#log", Log).write_line(
                 f"Something went wrong. Error: {error}"
