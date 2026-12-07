@@ -92,3 +92,9 @@ Then i added a close option and escape key to exit any selection screen
 ## Day 7
 
 Now, first i added this feature where you can download multiple entries by seperating them with a `;`. this was really hard and took a long time becuase i hade to almost entirely rewrite the do download function and also a lot of changes in the actual flow.
+
+Then i worked on some final touches, tried to make another demo video, but i hit an https 429 rate limit, i tried after 30 mins, again same, so decided to do that next day
+
+Here is a screenshot of final product now:
+
+![final screenshot](media/image-12.png)
