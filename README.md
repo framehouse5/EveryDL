@@ -4,11 +4,13 @@
 
 A simple TUI app for downloading audio and video from many sites like youtube and spotify. Made in Python using yt-dlp and Textual
 
-## DEMO
-
+## DEMO (Old, for first ship)
 
 https://github.com/user-attachments/assets/2d1f8d21-af0f-4491-86c5-ab4a263b8f50
 
+## Why I made this:
+
+For personal use, downlaoding media, and also to learn yt-dlp. its a very intresting tool in python, i really enjoyed learning to use it, and also textual - that is also a new thing i used, its useful.
 
 ## What it does
 
