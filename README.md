@@ -8,6 +8,10 @@ A simple TUI app for downloading audio and video from many sites like youtube an
 
 https://github.com/user-attachments/assets/2d1f8d21-af0f-4491-86c5-ab4a263b8f50
 
+## DEMO (New, for second ship with new features)
+
+https://github.com/user-attachments/assets/01737954-26da-415d-9ea6-c427945014c8
+
 ## Why I made this:
 
 For personal use, downlaoding media, and also to learn yt-dlp. its a very intresting tool in python, i really enjoyed learning to use it, and also textual - that is also a new thing i used, its useful.
@@ -32,7 +36,7 @@ You can pick format - best quality, 1080p, 720p, 480p or audio only (MP3). There
 
 ## Try it
 
-Download `EveryDL.exe` from latest version in [Releases](https://github.com/Stellar5055/EveryDL/releases), double-click it. No Python needed.
+Download `EveryDL.exe` from latest version in [Releases](https://github.com/framehouse5/EveryDL/releases), double-click it. No Python needed.
 
 
 ## Notes
@@ -44,12 +48,12 @@ AI was used but not too much and my session is there in the repo and everything 
 
 ## Important Note:
 
-My github account - stellar5055 randomly somehow got suspended from github right as i was about to submit, i dont know why, i only have like 4 repos, because of that, i contacted their support, no response in 2 days, so i decided to make another github account temporarly. you can see that i made this github account(framehouse5) today only (8-12-28), and all the commits are made from my original stellar5055 acount. 
+My github account - stellar5055 randomly somehow got suspended from github right as i was about to ship, i dont know why, i only have like 4 repos, because of that, i contacted their support, no response in 2 days, so i decided to make another github account temporarly. you can see that i made this github account(framehouse5) today only (8-12-28), and all the commits (except like last few which were mostly migration and docs made after suspension) are made from my original stellar5055 acount. 
 
 If any more info needed on what was the problem or more proof, pls dm me on slack (@ammarmuhammad5055)
 
 This is just a temporary account until i can get my original account back, that is why i didnt update my github account in hackclub auth or hackatime
 
-the original repository was github.com/Stellar5055/EveryDL including here just in case it gets fixed before this is reviewed.
+the original repository was github.com/Stellar5055/EveryDL - including it here just in case it gets fixed before this is reviewed.
 
 ![github-suspend](media/github-suspend.png)
