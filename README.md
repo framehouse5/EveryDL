@@ -40,3 +40,16 @@ Download `EveryDL.exe` from latest version in [Releases](https://github.com/Stel
 One limitation in the app - playlists have a cap of 100 items.
 
 AI was used but not too much and my session is there in the repo and everything is journaled. Pls check out my journal, i spent a lot of effort on that, also check out my agent sessions.
+
+
+## Important Note:
+
+My github account - stellar5055 randomly somehow got suspended from github right as i was about to submit, i dont know why, i only have like 4 repos, because of that, i contacted their support, no response in 2 days, so i decided to make another github account temporarly. you can see that i made this github account(framehouse5) today only (8-12-28), and all the commits are made from my original stellar5055 acount. 
+
+If any more info needed on what was the problem or more proof, pls dm me on slack (@ammarmuhammad5055)
+
+This is just a temporary account until i can get my original account back, that is why i didnt update my github account in hackclub auth or hackatime
+
+the original repository was github.com/Stellar5055/EveryDL including here just in case it gets fixed before this is reviewed.
+
+![github-suspend](media/github-suspend.png)

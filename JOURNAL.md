@@ -98,3 +98,5 @@ Then i worked on some final touches, tried to make another demo video, but i hit
 Here is a screenshot of final product now:
 
 ![final screenshot](media/image-12.png)
+
+I had to migrate github accounts, because of a problem, refer end of readme for it.
