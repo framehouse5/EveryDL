@@ -20,17 +20,26 @@ def _strip_ansi(s: str) -> str:
     return re.sub(r"\x1b\[[0-9;]*m", "", s or "").strip()
 
 def _ffmpeg_dir():
-    # Frozen exe: _MEIPASS holds bundled ffmpeg.exe + ffprobe.exe.
+    # Frozen exe: _MEIPASS holds bundled ffmpeg + ffprobe
+    # (ffmpeg.exe/ffprobe.exe on Windows, ffmpeg/ffprobe on Linux).
     if getattr(sys, "frozen", False):
         base = getattr(sys, "_MEIPASS", "")
         if base:
+            if sys.platform != "win32":
+                for name in ("ffmpeg", "ffprobe"):
+                    try:
+                        p = os.path.join(base, name)
+                        if os.path.exists(p):
+                            os.chmod(p, 0o755)
+                    except Exception:
+                        continue
             return base
         return None
     # Dev: look next to downloader.py, then cwd. Repo root has
-    # ffmpeg.exe/ffprobe.exe (gitignored) so PATH setup is not needed.
+    # ffmpeg(.exe)/ffprobe(.exe) (gitignored) so PATH setup is not needed.
     for d in (os.path.dirname(os.path.abspath(__file__)), os.getcwd()):
         try:
-            if os.path.exists(os.path.join(d, "ffmpeg.exe")):
+            if os.path.exists(os.path.join(d, "ffmpeg.exe")) or os.path.exists(os.path.join(d, "ffmpeg")):
                 return d
         except Exception:
             continue
