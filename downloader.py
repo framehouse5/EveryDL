@@ -442,17 +442,39 @@ def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=Fal
         return 1
     return 0
 
-    
-def _parse_pick(pick, count):
+
+def parse_indices(text, count):
     indices = []
-    for item in pick.split(","):
-        try:
-            i = int(item.strip()) - 1
+    for token in (text or "").split(","):
+        t = token.strip()
+        if not t:
+            continue
+        if "-" in t:
+            a, _, b = t.partition("-")
+            try:
+                lo = (int(a.strip()) - 1)
+                hi = (int(b.strip()) - 1)
+            
+            except ValueError:
+                continue
+
+            if lo > hi or lo < 0 or lo >= count:
+                continue
+            for i in range(max(lo, 0), min(hi, count - 1) +1):
+                if i not in indices:
+                    indices.append(i)
+
+        else:
+            try:
+                i = int(t) - 1
+            except ValueError:
+                continue
             if 0 <= i < count and i not in indices:
                 indices.append(i)
-        except ValueError:
-                continue
     return indices
+
+def _parse_pick(pick, count):
+    return parse_indices(pick, count)
 
 
 def main():

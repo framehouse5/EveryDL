@@ -3,7 +3,7 @@ from textual import events
 from textual.app import ComposeResult, App
 from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label, Checkbox
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url, parse_queue, download_queue
+from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url, parse_queue, download_queue, parse_indices
 from textual.screen import ModalScreen
 
 class PlaylistModal(ModalScreen):
@@ -33,7 +33,7 @@ class PlaylistModal(ModalScreen):
             yield Button(f"All {len(self.entries)}", id="all")
 
             yield Input(
-                placeholder="e.g. 1,5,8",
+                placeholder="e.g. 1-5, 8, 16-21",
                 id="selection"
             )
 
@@ -46,25 +46,15 @@ class PlaylistModal(ModalScreen):
             self.dismiss([0])
         elif event.button.id == "all":
             self.dismiss(list(range(len(self.entries))))
+
         elif event.button.id == "selected":
             text = self.query_one("#selection", Input).value
-
-            indices = []
-
-            for item in text.split(","):
-                try:
-                    index = int(item.strip()) - 1
-
-                    if 0 <= index < len(self.entries):
-                        if index not in indices:
-                            indices.append(index)
-
-                except ValueError:
-                    continue
+            indices = parse_indices(text, len(self.entries))
             if indices:
                 self.dismiss(indices)
             else:
                 self.dismiss("invalid")
+
         elif event.button.id == "cancel":
             self.dismiss(None)
         elif event.button.id == "close":
