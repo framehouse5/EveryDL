@@ -100,3 +100,9 @@ Here is a screenshot of final product now:
 ![final screenshot](media/image-12.png)
 
 I had to migrate github accounts, because of a problem, refer end of readme for it.
+
+## Day 8
+
+Had to do some more work, first i made a new CI and changed some stuff so that linux will also work and the Ci would build for linux also, and this took a while because it is one of my first times manually writing CI. i had to learn it as i was writing, AI found some issues, fixed them.
+
+Then i added a range selection to the item selector in the playlist item selector. 

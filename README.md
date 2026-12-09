@@ -36,8 +36,12 @@ You can pick format - best quality, 1080p, 720p, 480p or audio only (MP3). There
 
 ## Try it
 
-Download `EveryDL.exe` from latest version in [Releases](https://github.com/framehouse5/EveryDL/releases), double-click it. No Python needed.
+Windows: download `EveryDL.exe` from [Releases](https://github.com/framehouse5/EveryDL/releases), double-click it.
 
+Linux: download `EveryDL-linux` from [Releases](https://github.com/framehouse5/EveryDL/releases), then:
+sudo apt install ffmpeg xclip
+chmod +x EveryDL-linux
+./EveryDL-linux
 
 ## Notes
 
