@@ -28,7 +28,7 @@ You can pick format - best quality, 1080p, 720p, 480p or audio only (MP3). There
 
 ## How it works behind the scenes
 
-1. You paste a link / search query / multiple items separated by `;` and select a format (best, 1080p, 720p, 480p and audio MP3), the app first checks if it is a playlist or search.
+1. You paste a link / search query / multiple items separated by `;` and select a format (best, 1080p, 720p, 480p and audio MP3 where you can select audio quality too), the app first checks if it is a playlist or search.
 2. If it is, you get to pick wether to download all the videos in the playlist or the latest one or select custom ones to download
 3. Each video is downloaded one at a time into `Downloads/EveryDL/`
 4. Since Spotify links cant be directly downloaded, the app reads the public details like track name, artist etc and searches for the best match on youtube and downloads them.

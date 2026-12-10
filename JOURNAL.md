@@ -106,3 +106,7 @@ I had to migrate github accounts, because of a problem, refer end of readme for 
 Had to do some more work, first i made a new CI and changed some stuff so that linux will also work and the Ci would build for linux also, and this took a while because it is one of my first times manually writing CI. i had to learn it as i was writing, AI found some issues, fixed them.
 
 Then i added a range selection to the item selector in the playlist item selector. so instead of having to type "1,2,3,4" i can type "1-4"
+
+## Day 9
+
+Did more work - first added a open folder button which opens the folder that everydl downloads to, then added custom audio quality selector.
