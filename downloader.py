@@ -102,7 +102,7 @@ def resolve_spotify(url):
     return f"ytsearch1:{query}"
 
 
-def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
+def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False, audio_quality="192"):
     opts = {
         "outtmpl": OUTTMPL,
         "progress_hooks": [hook or progress_hook],
@@ -120,7 +120,7 @@ def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
         postprocessors.append({
             "key": "FFmpegExtractAudio",
             "preferredcodec": "mp3",
-            "preferredquality": "192",
+            "preferredquality": audio_quality,
         })
     elif mode == "1080p":
         opts.update({
@@ -171,7 +171,7 @@ def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False):
 
     return opts
 
-def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False, thumbnail=False):
+def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False, thumbnail=False, audio_quality="192"):
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     if is_spotify(url):
         try:
@@ -202,7 +202,7 @@ def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False
                 progress_hook(data)
                 
 
-        with yt_dlp.YoutubeDL(get_opts(mode, checked_hook, subs, chapters, thumbnail)) as ydl:
+        with yt_dlp.YoutubeDL(get_opts(mode, checked_hook, subs, chapters, thumbnail, audio_quality)) as ydl:
             return ydl.download([url])
 
     except _SkipItem:
@@ -317,8 +317,7 @@ def _note(hook, data, text):
         print(text)
 
 
-def download_selection(url, mode, hook, indices, entries=None, cancel_event=None, subs=False, chapters=False, thumbnail=False):
-
+def download_selection(url, mode, hook, indices, entries=None, cancel_event=None, subs=False, chapters=False, thumbnail=False, audio_quality="192"):
     if entries is None:
         entries = get_playlist_entries(url)
     if not entries:
@@ -354,8 +353,7 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
         if video_url and re.match(r"^[A-Za-z0-9_-]{11}$", video_url):
             video_url = f"https://www.youtube.com/watch?v={video_url}"
 
-        result = download(video_url, mode, hook, cancel_event, subs, chapters, thumbnail)
-
+        result = download(video_url, mode, hook, cancel_event, subs, chapters, thumbnail, audio_quality)
         if cancel_event and cancel_event.is_set():
             return 1
         _skip.clear()
@@ -380,7 +378,7 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
         return 1
     return 0
 
-def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=False, thumbnail=False):
+def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=False, thumbnail=False, audio_quality="192"):
     failures = []
 
     for number, item in enumerate(urls, start=1):
@@ -409,15 +407,13 @@ def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=Fal
             video_url = entries[0].get("url")
             if video_url and re.match(r"^[A-Za-z0-9_-]{11}$", video_url):
                 video_url = f"https://www.youtube.com/watch?v={video_url}"
-            result = download(video_url, mode, hook, cancel_event, subs, chapters, thumbnail)
-
+            result = download(video_url, mode, hook, cancel_event, subs, chapters, thumbnail, audio_quality)
         else:
             p1 = get_playlist_entries(item)
             if p1:
-                result = download_selection(item, mode, hook, list(range(len(p1))), p1, cancel_event, subs, chapters, thumbnail)
+                result = download_selection(item, mode, hook, list(range(len(p1))), p1, cancel_event, subs, chapters, thumbnail, audio_quality)
             else:
-                result = download(item, mode, hook, cancel_event, subs, chapters, thumbnail)
-
+                result = download(item, mode, hook, cancel_event, subs, chapters, thumbnail, audio_quality)
         if cancel_event and cancel_event.is_set():
             return 1
         _skip.clear()
@@ -487,6 +483,7 @@ def main():
     parser.add_argument("--subs", action="store_true", help="Embed English subtitles if available (manual + auto-generated)")
     parser.add_argument("--chapters", action="store_true", help="Embed chapters/metadata if available")
     parser.add_argument("--thumbnail", action="store_true", help="Embed thumbnail/cover art")
+    parser.add_argument("--audio-quality", default="192", choices=["128", "192", "320"], help="MP3 bitrate when using --audio")
     parser.add_argument("--all", dest="all_videos", action="store_true", help="Download all playlist videos (capped)")
     parser.add_argument("--pick", default=None, help='Playlist picks, e.g. "1,3,5"')
     args = parser.parse_args()
@@ -502,8 +499,7 @@ def main():
         mode = "video"
 
     if ";" in args.url or "\n" in args.url:
-        return download_queue(parse_queue(args.url), mode, None, None, args.subs, args.chapters, args.thumbnail)
-
+        return download_queue(parse_queue(args.url), mode, None, None, args.subs, args.chapters, args.thumbnail, args.audio_quality)
     if not is_url(args.url):
         entries = search_entries(args.url)
 
@@ -513,8 +509,7 @@ def main():
         for n, e in enumerate(entries, start=1):
             print(f"{n}. {e.get('title', 'Unknown title')}")
         indices = _parse_pick(args.pick, len(entries)) if args.pick else [0]
-        return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail)
-
+        return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail, args.audio_quality)
     if args.all_videos or args.pick:
         entries = get_playlist_entries(args.url)
         if not entries:
@@ -526,8 +521,8 @@ def main():
             indices = list(range(len(entries)))
         else:
             indices = _parse_pick(args.pick, len(entries))
-        return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail)
-    return download(args.url, mode, None, None, args.subs, args.chapters, args.thumbnail)
+        return download_selection(args.url, mode, None, indices, entries, None, args.subs, args.chapters, args.thumbnail, args.audio_quality)
+    return download(args.url, mode, None, None, args.subs, args.chapters, args.thumbnail, args.audio_quality)
  
 if __name__ == "__main__":
     main()    

@@ -154,6 +154,10 @@ class EveryDL(App):
       width: 80%;
       margin: 0 0 1 0;
     }
+    #quality {
+        width: 80%;
+        margin: 0 0 1 0;
+    }
     #toggles {
     width: 80%;
     height: auto;
@@ -243,6 +247,12 @@ class EveryDL(App):
             ],
             value="video",
             id="mode",
+        )
+
+        yield Select(
+            [("128 kbps", "128"), ("192 kbps", "192"), ("320 kbps", "320")],
+            value="192",
+            id="quality",
         )
 
         yield Horizontal(
@@ -381,7 +391,7 @@ class EveryDL(App):
         subs = self.query_one("#subs", Checkbox).value
         chapters = self.query_one("#chapters", Checkbox).value
         thumbnail = self.query_one("#thumb", Checkbox).value
-
+        audio_quality = self.query_one("#quality", Select).value
         log = self.query_one("#log", Log)
         button = self.query_one("#go", Button)
 
@@ -399,7 +409,7 @@ class EveryDL(App):
         log.write_line("")
         log.write_line("Getting things ready...")
         log.write_line(f"URL: {url}")
-        log.write_line(f"Selected format: {mode} | subs={subs} chapters={chapters} thumbnail={thumbnail}")
+        log.write_line(f"Selected format: {mode} | subs={subs} chapters={chapters} thumbnail={thumbnail}" + (f" quality={audio_quality}kbps" if mode == "audio" else ""))
         self._cancel_download.clear()
 
         _paused.clear()
@@ -414,12 +424,11 @@ class EveryDL(App):
         self.query_one("#skip", Button).disabled = True
 
         self._download_worker = self.run_worker(
-            self.do_download(url, mode, subs, chapters, thumbnail),
+            self.do_download(url, mode, subs, chapters, thumbnail, audio_quality),
             exclusive=True,
         )
 
-    async def do_download(self, url: str, mode: str, subs: bool, chapters: bool, thumbnail: bool) -> None:
-
+    async def do_download(self, url: str, mode: str, subs: bool, chapters: bool, thumbnail: bool, audio_quality: str) -> None:
         def progress_hook(data):
             self.call_from_thread(
                 self.update_progress, data
@@ -437,8 +446,7 @@ class EveryDL(App):
                 self._is_playlist = True
                 self.query_one("#skip", Button).disabled = False
 
-                result = await asyncio.to_thread(download_queue, urls, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail)
-
+                result = await asyncio.to_thread(download_queue, urls, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail, audio_quality)
             else:
                 searching = not is_url(url)
 
@@ -464,8 +472,7 @@ class EveryDL(App):
                         "Starting single download..."
                     )
 
-                    result = await asyncio.to_thread(download, url, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail)
-
+                    result = await asyncio.to_thread(download, url, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail, audio_quality)
                 else:
                     title = f"Found {len(entries)} result(s)" if searching else None
                     indices = await self.push_screen_wait(
@@ -484,8 +491,7 @@ class EveryDL(App):
                     self._is_playlist = True
                     self.query_one("#skip", Button).disabled = len(indices) <= 1
 
-                    result = await asyncio.to_thread(download_selection, url, mode, progress_hook, indices, entries, self._cancel_download, subs, chapters, thumbnail)
-
+                result = await asyncio.to_thread(download_selection, url, mode, progress_hook, indices, entries, self._cancel_download, subs, chapters, thumbnail, audio_quality)
             if self._cancel_download.is_set():
                 self.query_one("#log", Log).write_line("Download stopped.")
                 self.reset_interface(False)
