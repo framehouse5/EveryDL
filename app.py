@@ -1,9 +1,9 @@
-import asyncio, os, pyperclip, re, threading
+import asyncio, os, pyperclip, re, threading, subprocess, shutil, sys
 from textual import events
 from textual.app import ComposeResult, App
 from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label, Checkbox
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url, parse_queue, download_queue, parse_indices
+from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url, parse_queue, download_queue, parse_indices, DOWNLOAD_DIR
 from textual.screen import ModalScreen
 
 class PlaylistModal(ModalScreen):
@@ -268,6 +268,7 @@ class EveryDL(App):
         yield Horizontal(
             Button("Copy Log", id="copylog"),
             Button("Clear Log", id="clearlog"),
+            Button("Open Folder", id="openfolder"),
             id="logactions"
         )
 
@@ -315,7 +316,25 @@ class EveryDL(App):
             log.clear()
             log.write_line("Log cleared")
             return
-
+ 
+        if event.button.id == "openfolder":
+            try:
+                os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+                if sys.platform == "win32":
+                    os.startfile(DOWNLOAD_DIR)
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", DOWNLOAD_DIR])
+                else:
+                    opener = shutil.which("xdg-open")
+                    if opener:
+                        subprocess.Popen([opener, DOWNLOAD_DIR])
+                    else:
+                        raise FileNotFoundError("xdg-open not found")
+                log.write_line(f"Opened {DOWNLOAD_DIR}")
+            except Exception as e:
+                log.write_line(f"Could not open folder: {e}")
+            return
+ 
         if event.button.id == "quit":
             self.action_request_quit()
             return
