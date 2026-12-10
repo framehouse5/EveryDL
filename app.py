@@ -329,18 +329,21 @@ class EveryDL(App):
  
         if event.button.id == "openfolder":
             try:
-                os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+                target = os.path.normpath(DOWNLOAD_DIR)
+                if os.path.exists(target) and not os.path.isdir(target):
+                    raise NotADirectoryError(f"{target} is a file, not a folder")
+                os.makedirs(target, exist_ok=True)
                 if sys.platform == "win32":
-                    os.startfile(DOWNLOAD_DIR)
+                    subprocess.Popen(["explorer", target])
                 elif sys.platform == "darwin":
-                    subprocess.Popen(["open", DOWNLOAD_DIR])
+                    subprocess.Popen(["open", target])
                 else:
                     opener = shutil.which("xdg-open")
                     if opener:
-                        subprocess.Popen([opener, DOWNLOAD_DIR])
+                        subprocess.Popen([opener, target])
                     else:
-                        raise FileNotFoundError("xdg-open not found")
-                log.write_line(f"Opened {DOWNLOAD_DIR}")
+                        raise FileNotFoundError("xdg-open not found (install xdg-utils)")
+                log.write_line(f"Opened {target}")
             except Exception as e:
                 log.write_line(f"Could not open folder: {e}")
             return
