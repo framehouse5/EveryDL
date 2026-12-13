@@ -182,6 +182,8 @@ class EveryDL(App):
 
     BAR_WIDTH = 200
 
+    _FF_SUFFIX = re.compile(r"\.f\d+(?:-[a-z0-9]+)?$")
+
     def _bar_width(self) -> int:
         try:
             screen_width = self.screen.size.width
@@ -210,6 +212,20 @@ class EveryDL(App):
     def _clean(s: str) -> str:
         return re.sub(r"\x1b\[[0-9;]*m", "", s or "").strip()
 
+    @staticmethod
+    def _final_paths(files):
+        out, seen = [], set()
+        for f in files:
+            base, ext = os.path.splitext(f)
+            stem = EveryDL._FF_SUFFIX.sub("", base)
+            found = next((p for p in (f"{stem}.mp4", f"{stem}.mp3") if os.path.exists(p)), None)
+            cand = found or base + ext
+            key = os.path.normcase(os.path.splitext(cand)[0])
+            if key not in seen:
+                seen.add(key)
+                out.append(cand)
+        return out
+    
     @staticmethod
     def _render_pct(percentage: float, eta: str = "", speed: str = "", done: str = "") -> str:
         text = f"{percentage:5.1f}% {EveryDL._clean(eta)}"
@@ -433,12 +449,15 @@ class EveryDL(App):
 
     async def do_download(self, url: str, mode: str, subs: bool, chapters: bool, thumbnail: bool, audio_quality: str) -> None:
         def progress_hook(data):
+            if data.get("status") == "finished" and data.get("filename"):
+                self._finished_files.append(data["filename"])
             self.call_from_thread(
                 self.update_progress, data
             )
 
         self._last_logged = -10.0
         self._progress_files = {}
+        self._finished_files = []
         self._last_error = ""
 
         try:
@@ -503,8 +522,10 @@ class EveryDL(App):
                 self.query_one("#log", Log).write_line(
                     "The Download was completed successfully"
                 )
+                for p in self._final_paths(dict.fromkeys(self._finished_files)):
+                    self.query_one("#log", Log).write_line(f"Saved: {p}")
                 self.reset_interface(True)
-
+                
             else:
                 detail = f" Error: {self._last_error}" if self._last_error else ""
                 self.query_one("#log", Log).write_line(
