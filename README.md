@@ -43,6 +43,15 @@ sudo apt install ffmpeg xclip
 chmod +x EveryDL-linux
 ./EveryDL-linux
 
+## Shortcuts
+
+1. Enter start download
+2. Ctrl+V paste
+3. Ctrl+P pause/resume
+4. Ctrl+X stop
+5. Ctrl+N skip current item
+6. q quit
+
 ## Notes
 
 One limitation in the app - playlists have a cap of 100 items.
