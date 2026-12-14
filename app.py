@@ -1,4 +1,4 @@
-import asyncio, os, pyperclip, re, threading, subprocess, shutil, sys
+import asyncio, os, pyperclip, re, threading, subprocess, shutil, sys, time
 from textual import events
 from textual.app import ComposeResult, App
 from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label, Checkbox
@@ -182,6 +182,8 @@ class EveryDL(App):
     _last_done: str = ""
     _last_error: str = ""
     _is_playlist = False
+    _active_files: list = []
+    _started_at: float = 0.0
 
     BAR_WIDTH = 200
 
@@ -272,6 +274,7 @@ class EveryDL(App):
             [("128 kbps", "128"), ("192 kbps", "192"), ("320 kbps", "320")],
             value="192",
             id="quality",
+            disabled=True,
         )
 
         yield Horizontal(
@@ -310,8 +313,15 @@ class EveryDL(App):
 
         yield Footer()
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "url":
+            self.query_one("#go", Button).press()
 
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "mode":
+            self.query_one("#quality", Select).disabled = event.value != "audio"
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
         log = self.query_one("#log", Log)
 
         if event.button.id == "paste":
@@ -454,6 +464,10 @@ class EveryDL(App):
         log = self.query_one("#log", Log)
 
         def progress_hook(data):
+            if data.get("status") == "downloading" and data.get("filename"):
+                name = data["filename"]
+                if name not in self._active_files:
+                    self._active_files.append(name)
             if data.get("status") == "finished" and data.get("filename"):
                 self._finished_files.append(data["filename"])
             self.call_from_thread(self.update_progress, data)
@@ -461,7 +475,9 @@ class EveryDL(App):
         self._last_logged = -10.0
         self._progress_files = {}
         self._finished_files = []
+        self._active_files = []
         self._last_error = ""
+        self._started_at = time.time()
 
         try:
             result = await self._resolve_and_download(
@@ -475,6 +491,22 @@ class EveryDL(App):
             return
 
         self._report_outcome(result, log)
+
+    @staticmethod
+    def _cleanup_partials(active_files, keep=()) -> list:
+        keep_set = {os.path.normcase(p) for p in keep if p}
+        removed = []
+        for name in dict.fromkeys(active_files):
+            if not name or os.path.normcase(name) in keep_set:
+                continue
+            for candidate in (f"{name}.part", f"{name}.ytdl"):
+                try:
+                    if os.path.isfile(candidate):
+                        os.remove(candidate)
+                        removed.append(candidate)
+                except OSError:
+                    continue
+        return removed
 
     async def _resolve_and_download(self, url, mode, subs, chapters, thumbnail, audio_quality, progress_hook, log):
         urls = parse_queue(url)
@@ -533,8 +565,13 @@ class EveryDL(App):
         )
 
     def _report_outcome(self, result, log) -> None:
+        elapsed = time.time() - self._started_at
+
         if self._cancel_download.is_set():
             log.write_line("Download stopped.")
+            for path in self._cleanup_partials(self._active_files, keep=self._finished_files):
+                log.write_line(f"Removed partial file: {path}")
+            log.write_line(f"Stopped after {elapsed:.0f}s")
             self.reset_interface(False)
             return
 
@@ -542,6 +579,8 @@ class EveryDL(App):
             log.write_line("The Download was completed successfully")
             for path in self._final_paths(dict.fromkeys(self._finished_files)):
                 log.write_line(f"Saved: {path}")
+            log.write_line(f"Finished in {elapsed:.0f}s")
+            self.notify("Download complete", severity="information")
             self.reset_interface(True)
             return
 
@@ -550,6 +589,8 @@ class EveryDL(App):
         hint = self._hint_for_error(self._last_error)
         if hint:
             log.write_line(hint)
+        log.write_line(f"Failed after {elapsed:.0f}s")
+        self.notify("Download failed", severity="error")
         self.reset_interface(False)
 
     def update_progress(self, data: dict) -> None:
