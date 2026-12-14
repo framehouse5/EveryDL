@@ -209,12 +209,24 @@ def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False
             return DownloadResult.FAILED
 
     try:
-        opts = get_opts(
-            mode, _build_checked_hook(hook, cancel_event),
-            subs, chapters, thumbnail, audio_quality,
-        )
+        checked_hook = _build_checked_hook(hook, cancel_event)
+        extractor_logged = False
+
+        def hook_with_extractor(data):
+            nonlocal extractor_logged
+            if not extractor_logged:
+                info = data.get("info_dict") or {}
+                extractor = info.get("extractor") or info.get("extractor_key")
+                if extractor:
+                    extractor_logged = True
+                    _note(hook, {"status": "extractor", "extractor": extractor},
+                          f"Using extractor: {extractor}")
+            checked_hook(data)
+
+        opts = get_opts(mode, hook_with_extractor, subs, chapters, thumbnail, audio_quality)
         with yt_dlp.YoutubeDL(opts) as ydl:
-            return DownloadResult(ydl.download([url]))
+            ydl.extract_info(url, download=True)
+            return DownloadResult.SUCCESS
 
     except _SkipItem:
         return DownloadResult.SKIPPED
@@ -325,7 +337,16 @@ def _note(hook, data, text):
         print(text)
 
 
-def download_selection(url, mode, hook, indices, entries=None, cancel_event=None, subs=False, chapters=False, thumbnail=False, audio_quality="192"):
+def _note_summary(hook, succeeded, failed, skipped):
+    _note(hook, {
+        "status": "playlist_summary",
+        "succeeded": succeeded,
+        "failed": failed,
+        "skipped": skipped,},
+        f"\nSummary: {succeeded} succeeded, {failed} failed, {skipped} skipped.")
+
+
+def download_selection(url, mode, hook, indices, entries=None, cancel_event=None, subs=False, chapters=False, thumbnail=False, audio_quality="192", summary=True):
     if entries is None:
         entries = get_playlist_entries(url)
     if not entries:
@@ -339,6 +360,8 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
               "No valid video numbers selected.")
         return 1
 
+    succeeded = []
+    skipped = []
     failures = []
 
     for number, index in enumerate(valid, start=1):
@@ -367,6 +390,7 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
         _skip.clear()
 
         if result == 2:
+            skipped.append(title)
             _note(hook, {
                 "status": "playlist_item_skipped",
                 "title": title,},
@@ -379,14 +403,20 @@ def download_selection(url, mode, hook, indices, entries=None, cancel_event=None
                 "status": "playlist_item_failed",
                 "title": title,},
                 f"Failed: {title}")
-            
+            continue
+
+        succeeded.append(title)
+
+    if summary:
+        _note_summary(hook, len(succeeded), len(failures), len(skipped))
+
     if failures:
-        _note(hook, {"status": "playlist_done", "failed": len(failures)},
-              f"\nDone with {len(failures)} failure(s).")
         return 1
     return 0
 
 def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=False, thumbnail=False, audio_quality="192"):
+    succeeded = []
+    skipped = []
     failures = []
 
     for number, item in enumerate(urls, start=1):
@@ -419,7 +449,7 @@ def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=Fal
         else:
             p1 = get_playlist_entries(item)
             if p1:
-                result = download_selection(item, mode, hook, list(range(len(p1))), p1, cancel_event, subs, chapters, thumbnail, audio_quality)
+                result = download_selection(item, mode, hook, list(range(len(p1))), p1, cancel_event, subs, chapters, thumbnail, audio_quality, summary=False)
             else:
                 result = download(item, mode, hook, cancel_event, subs, chapters, thumbnail, audio_quality)
         if cancel_event and cancel_event.is_set():
@@ -427,6 +457,7 @@ def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=Fal
         _skip.clear()
 
         if result == 2:
+            skipped.append(item)
             _note(hook, {
                 "status": "playlist_item_skipped",
                 "title": item,},
@@ -439,10 +470,13 @@ def download_queue(urls, mode, hook, cancel_event=None, subs=False, chapters=Fal
                 "status": "playlist_item_failed",
                 "title": item,},
                 f"Failed: {item}")
+            continue
+
+        succeeded.append(item)
+
+    _note_summary(hook, len(succeeded), len(failures), len(skipped))
 
     if failures:
-        _note(hook, {"status": "playlist_done", "failed": len(failures)},
-            f"\nQueue done with {len(failures)} failures.")
         return 1
     return 0
 

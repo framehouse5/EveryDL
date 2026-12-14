@@ -1,6 +1,7 @@
 import asyncio, os, pyperclip, re, threading, subprocess, shutil, sys, time
 from textual import events
 from textual.app import ComposeResult, App
+from textual.binding import Binding
 from textual.widgets import Select, Log, Button, Input, Header, Footer, Static, Label, Checkbox
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from downloader import download, get_playlist_entries, download_selection, _paused, _skip, search_entries, is_url, parse_queue, download_queue, parse_indices, DOWNLOAD_DIR
@@ -321,22 +322,57 @@ class EveryDL(App):
         if event.select.id == "mode":
             self.query_one("#quality", Select).disabled = event.value != "audio"
 
+    def action_paste_clipboard(self) -> None:
+        log = self.query_one("#log", Log)
+        try:
+            clipboard = pyperclip.paste().strip()
+        except Exception:
+            clipboard = ""
+
+        if clipboard:
+            self.query_one("#url", Input).value = clipboard
+            log.write_line("Pasted from clipboard")
+        else:
+            log.write_line("Clipboard empty")
+
+    def action_toggle_pause(self) -> None:
+        pause_button = self.query_one("#pause", Button)
+        if pause_button.disabled:
+            return
+        log = self.query_one("#log", Log)
+        if _paused.is_set():
+            _paused.clear()
+            pause_button.label = "Pause"
+            log.write_line("Resumed")
+        else:
+            _paused.set()
+            pause_button.label = "Unpause"
+            log.write_line("Paused")
+
+    def action_stop_download(self) -> None:
+        if self.query_one("#stop", Button).disabled:
+            return
+        log = self.query_one("#log", Log)
+        self._cancel_download.set()
+        _paused.clear()
+        _skip.clear()
+        self.query_one("#pause", Button).disabled = True
+        self.query_one("#skip", Button).disabled = True
+        self.query_one("#stop", Button).disabled = True
+        log.write_line("Stopping download...")
+
+    def action_skip_item(self) -> None:
+        if self.query_one("#skip", Button).disabled:
+            return
+        if self._is_playlist:
+            _skip.set()
+            self.query_one("#log", Log).write_line("Skipping current item...")
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         log = self.query_one("#log", Log)
 
         if event.button.id == "paste":
-            try:
-                clipboard = pyperclip.paste().strip()
-            except Exception:
-                clipboard = ""
-
-            if clipboard:
-                self.query_one("#url", Input).value = clipboard
-                log.write_line("Pasted from clipboard")
-
-            else:
-                log.write_line("Clipboard empty")
-
+            self.action_paste_clipboard()
             return
 
         if event.button.id == "copylog":
@@ -382,36 +418,15 @@ class EveryDL(App):
             return
 
         if event.button.id == "pause":
-            pause_button = self.query_one("#pause", Button)
-
-            if _paused.is_set():
-                _paused.clear()
-                pause_button.label = "Pause"
-                log.write_line("Resumed")
-            else:
-                _paused.set()
-                pause_button.label = "Unpause"
-                log.write_line("Paused")
-
+            self.action_toggle_pause()
             return
-        
+
         if event.button.id == "stop":
-            self._cancel_download.set()
-            _paused.clear()
-            _skip.clear()
-
-            self.query_one("#pause", Button).disabled = True
-            self.query_one("#skip", Button).disabled = True
-            self.query_one("#stop", Button).disabled = True
-
-            log.write_line("Stopping download...")
-
+            self.action_stop_download()
             return
 
         if event.button.id == "skip":
-            if self._is_playlist:
-                _skip.set()
-                log.write_line("Skipping current item...")
+            self.action_skip_item()
             return
         
         
@@ -440,6 +455,12 @@ class EveryDL(App):
 
         log.write_line("")
         log.write_line("Getting things ready...")
+        try:
+            os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+            if shutil.disk_usage(DOWNLOAD_DIR).free < 1_000_000_000:
+                log.write_line("Less than 1GB space left")
+        except OSError:
+            pass
         log.write_line(f"URL: {url}")
         log.write_line(f"Selected format: {mode} | subs={subs} chapters={chapters} thumbnail={thumbnail}" + (f" quality={audio_quality}kbps" if mode == "audio" else ""))
         self._cancel_download.clear()
@@ -647,6 +668,11 @@ class EveryDL(App):
                 f"Video {data.get('number')}/{data.get('total')}: {data.get('title')}"
             )
 
+        elif data.get("status") == "extractor":
+            self.query_one("#log", Log).write_line(
+                f"Using extractor: {data.get('extractor')}"
+            )
+
         elif data.get("status") == "playlist_item_failed":
             self.query_one("#log", Log).write_line(
                 f"Failed: {data.get('title')}"
@@ -654,6 +680,11 @@ class EveryDL(App):
 
         elif data.get("status") == "playlist_item_skipped":
             self.query_one("#log", Log).write_line(f"Skipped: {data.get('title')}")
+
+        elif data.get("status") == "playlist_summary":
+            self.query_one("#log", Log).write_line(
+                f"Summary: {data.get('succeeded')} succeeded, {data.get('failed')} failed, {data.get('skipped')} skipped."
+            )
 
         elif data.get("status") == "finished":
             self.query_one("#log", Log).write_line(
@@ -674,6 +705,8 @@ class EveryDL(App):
             return "Check URL or try again."
         if "ffmpeg" in low or "ffprobe" in low:
             return "Hint: ffmpeg missing/failed. If running from source, install ffmpeg and add to PATH. Exe already bundles it."
+        if "no space" in low or "enospc" in low:
+            return "Hint: no space left on disk. Free some up and retry."
         if "thumbnail" in low or "webp" in low or "convertthumbnail" in low:
             return "Hint: thumbnail embed failed. Retry with Embed thumbnail OFF."
         if "subtitle" in low:
@@ -710,9 +743,20 @@ class EveryDL(App):
         width = max(20, min(EveryDL.BAR_WIDTH, int(event.size.width * 0.8) - 50))
         self.query_one("#bar", Static).update(self._render_bar(self._last_pct, width))
         self.query_one("#pct", Static).update(self._render_pct(self._last_pct, self._last_eta, self._last_speed, self._last_done))
+
     BINDINGS = [
-        ("q", "request_quit", "Quit")
+        ("q", "request_quit", "Quit"),
+        ("ctrl+v", "paste_clipboard", "Paste"),
+        ("ctrl+p", "toggle_pause", "Pause/Resume"),
+        Binding("ctrl+x", "stop_download", "Stop", priority=True),
+        ("ctrl+n", "skip_item", "Skip"),
     ]
+    ENABLE_COMMAND_PALETTE = False
+
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
+        if action == "stop_download":
+            return not self.query_one("#stop", Button).disabled
+        return True
 
     _cancel_download = threading.Event()
     _download_worker = None
