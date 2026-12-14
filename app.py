@@ -60,6 +60,9 @@ class PlaylistModal(ModalScreen):
         elif event.button.id == "close":
             self.dismiss(None)
 
+class _DownloadAborted(Exception):
+    pass
+
 class EveryDL(App):
     CSS = """
     Screen {
@@ -448,12 +451,12 @@ class EveryDL(App):
         )
 
     async def do_download(self, url: str, mode: str, subs: bool, chapters: bool, thumbnail: bool, audio_quality: str) -> None:
+        log = self.query_one("#log", Log)
+
         def progress_hook(data):
             if data.get("status") == "finished" and data.get("filename"):
                 self._finished_files.append(data["filename"])
-            self.call_from_thread(
-                self.update_progress, data
-            )
+            self.call_from_thread(self.update_progress, data)
 
         self._last_logged = -10.0
         self._progress_files = {}
@@ -461,86 +464,93 @@ class EveryDL(App):
         self._last_error = ""
 
         try:
-            urls = parse_queue(url)
-
-            if len(urls) > 1:
-                self.query_one("#log", Log).write_line(f"Queue: {len(urls)} items")
-                self._is_playlist = True
-                self.query_one("#skip", Button).disabled = False
-
-                result = await asyncio.to_thread(download_queue, urls, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail, audio_quality)
-            else:
-                searching = not is_url(url)
-
-                if searching:
-                    self.query_one("#log", Log).write_line(f"Searching for: {url}")
-                    entries = await asyncio.to_thread(search_entries, url, 5)
-                else:
-                    entries = await asyncio.to_thread(get_playlist_entries, url)
-
-                if self._cancel_download.is_set():
-                    self.query_one("#log", Log).write_line("Download stopped.")
-                    self.reset_interface(False)
-                    return
-
-                if not entries:
-                    if searching:
-                        self.query_one("#log", Log).write_line("No results found.")
-                        self.reset_interface(False)
-                        return
-
-                    self.query_one("#log", Log).write_line(
-                        "Not a playlist."
-                        "Starting single download..."
-                    )
-
-                    result = await asyncio.to_thread(download, url, mode, progress_hook, self._cancel_download, subs, chapters, thumbnail, audio_quality)
-                else:
-                    title = f"Found {len(entries)} result(s)" if searching else None
-                    indices = await self.push_screen_wait(
-                        PlaylistModal(entries, title)
-                    )
-
-                    if indices == "invalid":
-                        self.query_one("#log", Log).write_line("No valid video numbers selected")
-                        self.reset_interface(False)
-                        return
-
-                    if not indices:
-                        self.reset_interface(False)
-                        return
-
-                    self._is_playlist = True
-                    self.query_one("#skip", Button).disabled = len(indices) <= 1
-
-                result = await asyncio.to_thread(download_selection, url, mode, progress_hook, indices, entries, self._cancel_download, subs, chapters, thumbnail, audio_quality)
-            if self._cancel_download.is_set():
-                self.query_one("#log", Log).write_line("Download stopped.")
-                self.reset_interface(False)
-
-            elif result == 0:
-                self.query_one("#log", Log).write_line(
-                    "The Download was completed successfully"
-                )
-                for p in self._final_paths(dict.fromkeys(self._finished_files)):
-                    self.query_one("#log", Log).write_line(f"Saved: {p}")
-                self.reset_interface(True)
-                
-            else:
-                detail = f" Error: {self._last_error}" if self._last_error else ""
-                self.query_one("#log", Log).write_line(
-                    f"Download failed.{detail}"
-                )
-                hint = self._hint_for_error(self._last_error)
-                if hint:
-                    self.query_one("#log", Log).write_line(hint)
-                self.reset_interface(False)
-        
-        except Exception as error:
-            self.query_one("#log", Log).write_line(
-                f"Something went wrong. Error: {error}"
+            result = await self._resolve_and_download(
+                url, mode, subs, chapters, thumbnail, audio_quality, progress_hook, log,
             )
+        except _DownloadAborted:
+            return
+        except Exception as error:
+            log.write_line(f"Something went wrong. Error: {error}")
             self.reset_interface(False)
+            return
+
+        self._report_outcome(result, log)
+
+    async def _resolve_and_download(self, url, mode, subs, chapters, thumbnail, audio_quality, progress_hook, log):
+        urls = parse_queue(url)
+
+        if len(urls) > 1:
+            log.write_line(f"Queue: {len(urls)} items")
+            self._is_playlist = True
+            self.query_one("#skip", Button).disabled = False
+            return await asyncio.to_thread(
+                download_queue, urls, mode, progress_hook, self._cancel_download,
+                subs, chapters, thumbnail, audio_quality,
+            )
+
+        searching = not is_url(url)
+        if searching:
+            log.write_line(f"Searching for: {url}")
+            entries = await asyncio.to_thread(search_entries, url, 5)
+        else:
+            entries = await asyncio.to_thread(get_playlist_entries, url)
+
+        if self._cancel_download.is_set():
+            log.write_line("Download stopped.")
+            self.reset_interface(False)
+            raise _DownloadAborted()
+
+        if not entries:
+            if searching:
+                log.write_line("No results found.")
+                self.reset_interface(False)
+                raise _DownloadAborted()
+
+            log.write_line("Not a playlist. Starting single download...")
+            return await asyncio.to_thread(
+                download, url, mode, progress_hook, self._cancel_download,
+                subs, chapters, thumbnail, audio_quality,
+            )
+
+        title = f"Found {len(entries)} result(s)" if searching else None
+        indices = await self.push_screen_wait(PlaylistModal(entries, title))
+
+        if indices == "invalid":
+            log.write_line("No valid video numbers selected")
+            self.reset_interface(False)
+            raise _DownloadAborted()
+
+        if not indices:
+            self.reset_interface(False)
+            raise _DownloadAborted()
+
+        self._is_playlist = True
+        self.query_one("#skip", Button).disabled = len(indices) <= 1
+
+        return await asyncio.to_thread(
+            download_selection, url, mode, progress_hook, indices, entries,
+            self._cancel_download, subs, chapters, thumbnail, audio_quality,
+        )
+
+    def _report_outcome(self, result, log) -> None:
+        if self._cancel_download.is_set():
+            log.write_line("Download stopped.")
+            self.reset_interface(False)
+            return
+
+        if result == 0:
+            log.write_line("The Download was completed successfully")
+            for path in self._final_paths(dict.fromkeys(self._finished_files)):
+                log.write_line(f"Saved: {path}")
+            self.reset_interface(True)
+            return
+
+        detail = f" Error: {self._last_error}" if self._last_error else ""
+        log.write_line(f"Download failed.{detail}")
+        hint = self._hint_for_error(self._last_error)
+        if hint:
+            log.write_line(hint)
+        self.reset_interface(False)
 
     def update_progress(self, data: dict) -> None:
 

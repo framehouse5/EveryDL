@@ -8,6 +8,7 @@ import urllib.request
 import yt_dlp
 import threading
 import time
+from enum import IntEnum
 
 DOWNLOAD_DIR = os.path.expanduser("~/Downloads/EveryDL/")
 
@@ -171,52 +172,59 @@ def get_opts(mode, hook=None, subs=False, chapters=False, thumbnail=False, audio
 
     return opts
 
+class DownloadResult(IntEnum):
+    SUCCESS = 0
+    FAILED = 1
+    SKIPPED = 2
+
+def _report_failure(hook, message: str) -> None:
+    if not hook:
+        return
+    try:
+        hook({"status": "error", "error": message})
+    except Exception:
+        pass
+
+def _build_checked_hook(hook, cancel_event):
+    def checked_hook(data):
+        while _paused.is_set() and not (cancel_event and cancel_event.is_set()):
+            time.sleep(0.2)
+        if cancel_event and cancel_event.is_set():
+            raise Exception("Download cancelled")
+        if _skip.is_set():
+            raise _SkipItem()
+        (hook or progress_hook)(data)
+    return checked_hook
+
 def download(url, mode, hook=None, cancel_event=None, subs=False, chapters=False, thumbnail=False, audio_quality="192"):
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+
     if is_spotify(url):
         try:
             url = resolve_spotify(url)
         except Exception as e:
             err = _strip_ansi(str(e)) or e.__class__.__name__
-            if hook:
-                try:
-                    hook({"status": "error", "error": f"Spotify lookup failed: {err}"})
-                except Exception:
-                    pass
+            _report_failure(hook, f"Spotify lookup failed: {err}")
             print(f"\nCould not read Spotify link: {err}")
-            return 1
+            return DownloadResult.FAILED
+
     try:
-        def checked_hook(data):
-            while (_paused.is_set() and not (cancel_event and cancel_event.is_set())):
-                time.sleep(0.2)
-
-            if cancel_event and cancel_event.is_set():
-                raise Exception("Download cancelled")
-
-            if _skip.is_set():
-                raise _SkipItem()
-
-            if hook:
-                hook(data)
-            else:
-                progress_hook(data)
-                
-
-        with yt_dlp.YoutubeDL(get_opts(mode, checked_hook, subs, chapters, thumbnail, audio_quality)) as ydl:
-            return ydl.download([url])
+        opts = get_opts(
+            mode, _build_checked_hook(hook, cancel_event),
+            subs, chapters, thumbnail, audio_quality,
+        )
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return DownloadResult(ydl.download([url]))
 
     except _SkipItem:
-        return 2
+        return DownloadResult.SKIPPED
+
     except Exception as e:
         err = _strip_ansi(str(e)) or e.__class__.__name__
-        if hook:
-            try:
-                hook({"status": "error", "error": err})
-            except Exception:
-                pass
+        _report_failure(hook, err)
         print(f"\nDownload Failed: {err}")
-        return 1
-    
+        return DownloadResult.FAILED
+
 
 def is_spotify_playlist(url):
     if "open.spotify.com" not in url:
